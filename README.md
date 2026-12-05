@@ -16,6 +16,7 @@ python scaffold.py
 - [x] **4.** value_function
 - [x] **5.** generator_loss
 - [x] **6.** gan_iteration
+- [x] **7.** train_gan
 
 ---
 

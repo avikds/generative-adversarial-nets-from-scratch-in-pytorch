@@ -438,3 +438,124 @@ def gan_iteration(G, D, opt_d, opt_g, sample_data, k=1, m=100, saturating=False)
     # Return the requested metrics as Python floats.
     return v_value, g_loss_value, d_fake_value
 
+# Step 7 - train_gan
+def train_gan(
+    G,
+    D,
+    sample_data,
+    n_iter,
+    k=1,
+    m=100,
+    lr=0.1,
+    lr_d=None,
+    momentum=0.5,
+    decay=1.000004,
+    min_lr=1e-6,
+    saturating=False,
+    callback=None
+):
+    """Train the Generator and Discriminator using momentum SGD.
+
+    The training loop follows the original GAN minibatch algorithm:
+        - Perform k discriminator updates.
+        - Perform one generator update.
+        - Apply learning-rate decay to both optimizers.
+        - Record the training metrics after every iteration.
+
+    Learning rates follow:
+        lr_t = max(lr_0 / decay**t, min_lr)
+
+    Args:
+        G: Generator network.
+        D: Discriminator network.
+        sample_data: Callable that returns a minibatch of real images.
+        n_iter (int): Number of training iterations.
+        k (int): Number of discriminator updates per generator update.
+        m (int): Minibatch size.
+        lr (float): Initial generator learning rate.
+        lr_d (float or None): Initial discriminator learning rate.
+                              Defaults to the generator learning rate.
+        momentum (float): Momentum coefficient for SGD.
+        decay (float): Learning-rate decay factor.
+        min_lr (float): Minimum allowed learning rate.
+        saturating (bool): Whether to use the saturating generator loss.
+        callback (callable or None): Optional function called after
+                                     each iteration with its iteration
+                                     number, starting from 1.
+
+    Returns:
+        dict: Training history containing:
+            "v": Discriminator value function estimates.
+            "g": Generator loss values.
+            "d_fake": Mean discriminator probability on fake samples.
+            "lr": Generator learning rates.
+    """
+
+    # Use the generator learning rate for the discriminator
+    # if no separate discriminator learning rate is provided.
+    if lr_d is None:
+        lr_d = lr
+
+    # Create separate momentum SGD optimizers for both networks.
+    opt_d = torch.optim.SGD(
+        D.parameters(),
+        lr=lr_d,
+        momentum=momentum
+    )
+
+    opt_g = torch.optim.SGD(
+        G.parameters(),
+        lr=lr,
+        momentum=momentum
+    )
+
+    # Store the training metrics for every iteration.
+    history = {
+        "v": [],
+        "g": [],
+        "d_fake": [],
+        "lr": []
+    }
+
+    # Main GAN training loop.
+    for t in range(n_iter):
+
+        # Calculate the decayed learning rates independently.
+        current_lr_g = max(lr / (decay ** t), min_lr)
+        current_lr_d = max(lr_d / (decay ** t), min_lr)
+
+        # Update the learning rate of every generator parameter group.
+        for param_group in opt_g.param_groups:
+            param_group["lr"] = current_lr_g
+
+        # Update the learning rate of every discriminator parameter group.
+        for param_group in opt_d.param_groups:
+            param_group["lr"] = current_lr_d
+
+        # Perform k discriminator updates followed by one
+        # generator update using the previously implemented function.
+        v, g_loss, d_fake = gan_iteration(
+            G,
+            D,
+            opt_d,
+            opt_g,
+            sample_data,
+            k=k,
+            m=m,
+            saturating=saturating
+        )
+
+        # Record the metrics from the current iteration.
+        history["v"].append(v)
+        history["g"].append(g_loss)
+        history["d_fake"].append(d_fake)
+
+        # Record the generator's learning rate for this iteration.
+        history["lr"].append(current_lr_g)
+
+        # Invoke the optional callback after completing the iteration.
+        if callback is not None:
+            callback(t + 1)
+
+    return history
+
