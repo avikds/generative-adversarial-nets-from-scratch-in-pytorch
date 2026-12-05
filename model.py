@@ -915,3 +915,100 @@ def choose_sigma(samples, valid, sigmas):
 
     return best_sigma, scores
 
+# Step 13 - nearest_training_image
+def nearest_training_image(samples, train, batch_size=500):
+    """Find the nearest training image for every generated sample.
+
+    Computes the squared Euclidean distances using:
+
+        ||s - t||^2 = ||s||^2 + ||t||^2 - 2 * s.T @ t
+
+    The computation is performed in float64 precision and in batches
+    to reduce memory consumption.
+
+    Args:
+        samples (torch.Tensor): Generated samples of shape (n, d).
+        train (torch.Tensor): Training images of shape (N, d).
+        batch_size (int): Number of generated samples processed
+                          in each batch.
+
+    Returns:
+        tuple:
+            dist (torch.Tensor): Minimum Euclidean distances,
+                                 float32 tensor of shape (n,).
+            idx (torch.Tensor): Indices of the nearest training
+                                images, int64 tensor of shape (n,).
+    """
+
+    # Validate input dimensions.
+    if samples.ndim != 2 or train.ndim != 2:
+        raise ValueError("samples and train must be 2-D tensors.")
+
+    if samples.shape[1] != train.shape[1]:
+        raise ValueError("samples and train must have the same feature dimension.")
+
+    if train.shape[0] == 0:
+        raise ValueError("The training dataset must not be empty.")
+
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive.")
+
+    # Move both datasets to float64 for accurate distance calculations.
+    # Keep both tensors on the same device.
+    samples = samples.to(dtype=torch.float64)
+    train = train.to(device=samples.device, dtype=torch.float64)
+
+    # Calculate the squared norms of all training images.
+    # Shape: (1, N).
+    train_norm = (train ** 2).sum(dim=1).unsqueeze(0)
+
+    distances_list = []
+    indices_list = []
+
+    # Process generated samples in batches without tracking gradients.
+    with torch.no_grad():
+
+        for start in range(0, samples.shape[0], batch_size):
+
+            # Extract the current batch of generated samples.
+            batch = samples[start:start + batch_size]
+
+            # Calculate squared norms of the current batch.
+            # Shape: (batch_size, 1).
+            batch_norm = (batch ** 2).sum(dim=1, keepdim=True)
+
+            # Compute pairwise squared Euclidean distances:
+            # ||s - t||^2 = ||s||^2 + ||t||^2 - 2 * s @ t.T
+            squared_distances = (
+                batch_norm
+                + train_norm
+                - 2.0 * (batch @ train.T)
+            )
+
+            # Prevent small negative values caused by floating-point
+            # rounding errors.
+            squared_distances = squared_distances.clamp_min(0.0)
+
+            # Find the smallest squared distance and its training index.
+            min_squared_dist, nearest_indices = squared_distances.min(dim=1)
+
+            # Convert squared distances into Euclidean distances.
+            min_dist = torch.sqrt(min_squared_dist)
+
+            # Store the results for the current batch.
+            distances_list.append(min_dist.to(torch.float32))
+            indices_list.append(nearest_indices)
+
+    # Handle an empty set of generated samples.
+    if not distances_list:
+        return (
+            torch.empty(0, dtype=torch.float32, device=samples.device),
+            torch.empty(0, dtype=torch.int64, device=samples.device)
+        )
+
+    # Combine the results from all batches.
+    dist = torch.cat(distances_list, dim=0)
+    idx = torch.cat(indices_list, dim=0)
+
+    return dist, idx
+
