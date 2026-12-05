@@ -855,3 +855,63 @@ def parzen_log_likelihood(x, samples, sigma, batch_size=100):
     # Combine all batch results into a single tensor.
     return torch.cat(results, dim=0)
 
+# Step 12 - choose_sigma
+def choose_sigma(samples, valid, sigmas):
+    """Select the Gaussian Parzen-window width using validation data.
+
+    For every candidate sigma, calculate the mean log-likelihood
+    of the validation dataset using the generated samples.
+
+    The sigma producing the highest mean validation log-likelihood
+    is selected. In case of a tie, the first candidate is retained.
+
+    Args:
+        samples (torch.Tensor): Generated samples used to estimate
+                                the probability density.
+        valid (torch.Tensor): Validation images used to evaluate
+                              the log-likelihood.
+        sigmas (list or torch.Tensor): Candidate Gaussian window
+                                       widths to evaluate.
+
+    Returns:
+        tuple:
+            best_sigma (float): Candidate sigma with the highest
+                                validation score.
+            scores (list): Mean validation log-likelihoods for
+                           all candidate sigmas, as Python floats.
+    """
+
+    # Convert candidate widths into Python floats.
+    sigma_values = [float(sigma) for sigma in sigmas]
+
+    if not sigma_values:
+        raise ValueError("At least one sigma value must be provided.")
+
+    # Store the mean validation log-likelihood for each sigma.
+    scores = []
+
+    for sigma in sigma_values:
+
+        # Estimate the log-likelihood of every validation image.
+        log_likelihoods = parzen_log_likelihood(
+            valid,
+            samples,
+            sigma
+        )
+
+        # Calculate the mean validation score as a Python float.
+        mean_score = float(log_likelihoods.mean().item())
+
+        scores.append(mean_score)
+
+    # Select the sigma with the highest validation score.
+    # max() retains the first occurrence when scores are tied.
+    best_index = max(
+        range(len(scores)),
+        key=lambda i: scores[i]
+    )
+
+    best_sigma = sigma_values[best_index]
+
+    return best_sigma, scores
+
