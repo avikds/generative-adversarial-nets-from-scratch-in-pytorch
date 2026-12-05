@@ -11,6 +11,7 @@ python scaffold.py
 ## Steps
 
 - [x] **1.** Maxout
+- [x] **2.** Generator
 
 ---
 
