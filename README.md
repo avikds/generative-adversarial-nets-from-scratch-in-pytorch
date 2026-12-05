@@ -18,6 +18,7 @@ python scaffold.py
 - [x] **6.** gan_iteration
 - [x] **7.** train_gan
 - [x] **8.** optimal_discriminator
+- [x] **9.** virtual_criterion
 
 ---
 

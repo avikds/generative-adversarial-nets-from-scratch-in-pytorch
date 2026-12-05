@@ -602,3 +602,47 @@ def optimal_discriminator(p_data, p_g):
         torch.full_like(probabilities, 0.5)
     )
 
+# Step 9 - virtual_criterion
+def virtual_criterion(p_data, p_g, dx):
+    """Compute the virtual training criterion for an optimal discriminator.
+
+    The criterion is approximated using the discrete grid:
+
+        C(G) = sum(
+            p_data * log(D*) + p_g * log(1 - D*)
+        ) * dx
+
+    where D* is the optimal discriminator.
+
+    The torch.xlogy operation handles the convention 0 * log(0) = 0.
+
+    Args:
+        p_data (torch.Tensor): Data distribution densities on a
+                               one-dimensional, evenly spaced grid.
+        p_g (torch.Tensor): Generator distribution densities on
+                            the same grid.
+        dx (float): Spacing between consecutive grid points.
+
+    Returns:
+        float: Scalar virtual training criterion.
+    """
+
+    # Compute the optimal discriminator D*(x).
+    d_star = optimal_discriminator(p_data, p_g)
+
+    # Compute 1 - D*(x) directly using the reversed densities.
+    # This avoids numerical cancellation when D*(x) is close to 1.
+    one_minus_d_star = optimal_discriminator(p_g, p_data)
+
+    # Calculate p_data * log(D*) while handling zero densities.
+    real_term = torch.xlogy(p_data, d_star)
+
+    # Calculate p_g * log(1 - D*) while handling zero densities.
+    fake_term = torch.xlogy(p_g, one_minus_d_star)
+
+    # Approximate the integral using the grid spacing.
+    criterion = (real_term + fake_term).sum() * dx
+
+    # Return the result as a Python float.
+    return float(criterion.item())
+
