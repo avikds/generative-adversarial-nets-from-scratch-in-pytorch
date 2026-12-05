@@ -559,3 +559,46 @@ def train_gan(
 
     return history
 
+# Step 8 - optimal_discriminator
+def optimal_discriminator(p_data, p_g):
+    """Compute the optimal discriminator for a fixed generator.
+
+    The optimal discriminator is:
+
+        D*(x) = p_data(x) / (p_data(x) + p_g(x))
+
+    When both densities are zero, return 0.5 because the
+    discriminator's value is arbitrary outside both supports.
+
+    Args:
+        p_data (torch.Tensor): Data distribution densities.
+        p_g (torch.Tensor): Generator distribution densities.
+
+    Returns:
+        torch.Tensor: Optimal discriminator probabilities with
+                      the broadcast shape of the input tensors.
+    """
+
+    # Broadcast both density tensors to compatible shapes.
+    p_data, p_g = torch.broadcast_tensors(p_data, p_g)
+
+    # Calculate the sum of the two probability densities.
+    denominator = p_data + p_g
+
+    # Replace zero denominators with one to prevent division by zero.
+    safe_denominator = torch.where(
+        denominator > 0,
+        denominator,
+        torch.ones_like(denominator)
+    )
+
+    # Calculate the optimal discriminator probabilities.
+    probabilities = p_data / safe_denominator
+
+    # Where both densities are zero, return 0.5.
+    return torch.where(
+        denominator > 0,
+        probabilities,
+        torch.full_like(probabilities, 0.5)
+    )
+
