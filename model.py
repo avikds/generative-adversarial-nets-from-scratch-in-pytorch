@@ -646,3 +646,105 @@ def virtual_criterion(p_data, p_g, dx):
     # Return the result as a Python float.
     return float(criterion.item())
 
+# Step 10 - discriminator_vs_optimal
+def discriminator_vs_optimal(D, G, data_pdf, lo, hi, n_bins=50, n_samples=100000):
+    """Compare a trained discriminator with the theoretical optimum.
+
+    The generator density is estimated using a histogram of generated
+    samples over the interval [lo, hi).
+
+    The histogram density is calculated as:
+
+        p_g[i] = count[i] / (n_samples * bin_width)
+
+    Samples outside the specified interval are excluded.
+
+    Args:
+        D: Trained discriminator network.
+        G: Generator network with sample_noise() and forward() methods.
+        data_pdf: Callable that evaluates the real data density
+                  at the supplied grid points.
+        lo (float): Lower bound of the histogram interval.
+        hi (float): Upper bound of the histogram interval.
+        n_bins (int): Number of equally spaced histogram bins.
+        n_samples (int): Number of generated samples.
+
+    Returns:
+        tuple: (centers, d, d_star, p_g), where:
+            centers: Histogram bin midpoints, shape (n_bins,).
+            d: Trained discriminator probabilities, shape (n_bins,).
+            d_star: Optimal discriminator probabilities, shape (n_bins,).
+            p_g: Estimated generator densities, shape (n_bins,).
+    """
+
+    # Validate the histogram configuration.
+    if n_bins <= 0:
+        raise ValueError("n_bins must be a positive integer.")
+
+    if n_samples <= 0:
+        raise ValueError("n_samples must be a positive integer.")
+
+    if hi <= lo:
+        raise ValueError("hi must be greater than lo.")
+
+    # Disable gradient tracking because this function is used
+    # only for evaluating and comparing the discriminators.
+    with torch.no_grad():
+
+        # Generate samples from the generator.
+        noise = G.sample_noise(n_samples)
+        samples = G(noise).reshape(-1)
+
+        # Calculate the width of each equally spaced histogram bin.
+        bin_width = (hi - lo) / n_bins
+
+        # Construct the midpoint of every histogram bin.
+        centers = (
+            lo
+            + (
+                torch.arange(
+                    n_bins,
+                    device=samples.device,
+                    dtype=samples.dtype
+                ) + 0.5
+            ) * bin_width
+        )
+
+        # Assign each generated sample to its corresponding bin.
+        # A sample at lo + i * bin_width belongs to bin i.
+        bin_indices = torch.floor(
+            (samples - lo) / bin_width
+        ).long()
+
+        # Keep only samples inside the interval [lo, hi).
+        # Samples outside this interval are dropped.
+        in_range = (samples >= lo) & (samples < hi)
+
+        # Count the number of generated samples in each bin.
+        counts = torch.bincount(
+            bin_indices[in_range],
+            minlength=n_bins
+        )
+
+        # Convert histogram counts into probability densities.
+        # Divide by the total number of samples, not just the
+        # number of samples that fall inside the histogram range.
+        p_g = counts.to(dtype=samples.dtype) / (
+            n_samples * bin_width
+        )
+
+        # Evaluate the trained discriminator at every bin center.
+        d = D(centers.unsqueeze(1)).reshape(-1)
+
+        # Evaluate the real data probability density at bin centers.
+        p_data = torch.as_tensor(
+            data_pdf(centers),
+            device=centers.device,
+            dtype=centers.dtype
+        ).reshape(-1)
+
+        # Calculate the theoretical optimal discriminator.
+        d_star = optimal_discriminator(p_data, p_g)
+
+    return centers, d, d_star, p_g
+

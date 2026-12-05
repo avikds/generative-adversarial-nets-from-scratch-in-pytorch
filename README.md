@@ -19,6 +19,7 @@ python scaffold.py
 - [x] **7.** train_gan
 - [x] **8.** optimal_discriminator
 - [x] **9.** virtual_criterion
+- [x] **10.** discriminator_vs_optimal
 
 ---
 
