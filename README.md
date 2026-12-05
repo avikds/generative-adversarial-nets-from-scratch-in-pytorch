@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** Generator
 - [x] **3.** Discriminator
 - [x] **4.** value_function
+- [x] **5.** generator_loss
 
 ---
 

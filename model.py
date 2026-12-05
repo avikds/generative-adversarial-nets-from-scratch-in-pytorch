@@ -321,3 +321,35 @@ def value_function(real_logits, fake_logits):
     # Combine both minibatch expectations.
     return real_term + fake_term
 
+# Step 5 - generator_loss
+def generator_loss(fake_logits, saturating=False):
+    """Compute the generator loss using discriminator logits.
+
+    Two objectives are supported:
+
+    1. Saturating loss:
+       mean(log(1 - D(G(z))))
+
+    2. Non-saturating loss:
+       -mean(log(D(G(z))))
+
+    Args:
+        fake_logits (torch.Tensor): Discriminator logits for generated
+                                    samples, with shape (B,).
+        saturating (bool): If True, use the original minimax loss.
+                           If False, use the recommended non-saturating
+                           loss.
+
+    Returns:
+        torch.Tensor: Scalar generator loss.
+    """
+
+    if saturating:
+        # Original minimax objective:
+        # log(1 - sigmoid(fake_logits)) = logsigmoid(-fake_logits).
+        return F.logsigmoid(-fake_logits).mean()
+
+    # Non-saturating objective:
+    # -log(sigmoid(fake_logits)) = -logsigmoid(fake_logits).
+    return -F.logsigmoid(fake_logits).mean()
+
