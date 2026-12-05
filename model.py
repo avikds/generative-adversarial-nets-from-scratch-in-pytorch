@@ -353,3 +353,88 @@ def generator_loss(fake_logits, saturating=False):
     # -log(sigmoid(fake_logits)) = -logsigmoid(fake_logits).
     return -F.logsigmoid(fake_logits).mean()
 
+# Step 6 - gan_iteration
+def gan_iteration(G, D, opt_d, opt_g, sample_data, k=1, m=100, saturating=False):
+    """Perform one iteration of the GAN minibatch training algorithm.
+
+    The iteration consists of:
+        1. k discriminator updates, maximizing the value function.
+        2. One generator update, minimizing the selected generator loss.
+
+    Args:
+        G: Generator network with sample_noise() and forward() methods.
+        D: Discriminator network with logits() method.
+        opt_d: Optimizer containing only discriminator parameters.
+        opt_g: Optimizer containing only generator parameters.
+        sample_data: Callable that returns a minibatch of real images.
+        k (int): Number of discriminator updates per generator update.
+        m (int): Number of samples in each minibatch.
+        saturating (bool): Whether to use the saturating generator loss.
+
+    Returns:
+        tuple: Three Python floats:
+            - Value function from the last discriminator update.
+            - Generator loss before its optimizer update.
+            - Mean discriminator probability for generated samples
+              before the generator optimizer update.
+    """
+
+    # ---------------------------------------------------------
+    # Discriminator updates
+    # ---------------------------------------------------------
+
+    for _ in range(k):
+
+        # Sample noise and generate fake images.
+        z = G.sample_noise(m)
+        fake_images = G(z).detach()
+
+        # Sample a minibatch of real images.
+        real_images = sample_data(m)
+
+        # Compute discriminator logits for real and fake images.
+        real_logits = D.logits(real_images)
+        fake_logits = D.logits(fake_images)
+
+        # Compute the GAN value function.
+        v = value_function(real_logits, fake_logits)
+
+        # Save the value before updating the discriminator.
+        v_value = float(v.detach().item())
+
+        # Maximize V(D, G) by minimizing its negative.
+        opt_d.zero_grad()
+        (-v).backward()
+        opt_d.step()
+
+    # ---------------------------------------------------------
+    # Generator update
+    # ---------------------------------------------------------
+
+    # Draw a fresh batch of noise for the generator update.
+    z = G.sample_noise(m)
+
+    # Generate fake images without detaching the computation graph.
+    fake_images = G(z)
+
+    # Compute discriminator logits for generated images.
+    fake_logits = D.logits(fake_images)
+
+    # Calculate the selected generator objective.
+    g_loss = generator_loss(fake_logits, saturating=saturating)
+
+    # Calculate the mean probability that generated images are real.
+    mean_fake_probability = torch.sigmoid(fake_logits).mean()
+
+    # Save both metrics before updating the generator.
+    g_loss_value = float(g_loss.detach().item())
+    d_fake_value = float(mean_fake_probability.detach().item())
+
+    # Update the generator by minimizing its loss.
+    opt_g.zero_grad()
+    g_loss.backward()
+    opt_g.step()
+
+    # Return the requested metrics as Python floats.
+    return v_value, g_loss_value, d_fake_value
+
