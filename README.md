@@ -20,6 +20,7 @@ python scaffold.py
 - [x] **8.** optimal_discriminator
 - [x] **9.** virtual_criterion
 - [x] **10.** discriminator_vs_optimal
+- [x] **11.** parzen_log_likelihood
 
 ---
 

@@ -748,3 +748,110 @@ def discriminator_vs_optimal(D, G, data_pdf, lo, hi, n_bins=50, n_samples=100000
 
     return centers, d, d_star, p_g
 
+# Step 11 - parzen_log_likelihood
+def parzen_log_likelihood(x, samples, sigma, batch_size=100):
+    """Estimate Gaussian Parzen-window log-likelihoods.
+
+    Each generated sample defines an isotropic Gaussian kernel
+    with standard deviation sigma.
+
+    For every input x, the estimated log-density is:
+
+        log p_hat(x) =
+            logsumexp(-||x - samples_i||^2 / (2 * sigma^2))
+            - log(n)
+            - d * log(sigma * sqrt(2*pi))
+
+    Computation is performed in batches to reduce memory usage.
+
+    Args:
+        x (torch.Tensor): Evaluation data of shape (N, d).
+        samples (torch.Tensor): Generated samples of shape (n, d).
+        sigma (float): Standard deviation of the Gaussian kernels.
+        batch_size (int): Number of evaluation points processed
+                          in each batch.
+
+    Returns:
+        torch.Tensor: Float64 log-likelihood values of shape (N,).
+    """
+
+    # Validate the input dimensions and parameters.
+    if x.ndim != 2 or samples.ndim != 2:
+        raise ValueError("x and samples must be 2-D tensors.")
+
+    if x.shape[1] != samples.shape[1]:
+        raise ValueError("x and samples must have the same feature dimension.")
+
+    if samples.shape[0] == 0:
+        raise ValueError("At least one generated sample is required.")
+
+    if sigma <= 0:
+        raise ValueError("sigma must be positive.")
+
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive.")
+
+    # Convert inputs to float64 for numerical accuracy.
+    x = x.to(dtype=torch.float64)
+    samples = samples.to(dtype=torch.float64)
+
+    # Retrieve the number of samples and feature dimensions.
+    n = samples.shape[0]
+    d = samples.shape[1]
+
+    # Precompute squared norms of all generated samples.
+    samples_norm = (samples ** 2).sum(dim=1).unsqueeze(0)
+
+    # Precompute the Gaussian normalization constant.
+    log_constant = d * math.log(
+        float(sigma) * math.sqrt(2.0 * math.pi)
+    )
+
+    # Store the log-likelihood results for each batch.
+    results = []
+
+    # Process evaluation points in batches.
+    for start in range(0, x.shape[0], batch_size):
+
+        # Extract the current batch.
+        x_batch = x[start:start + batch_size]
+
+        # Compute squared norms of the current batch.
+        x_norm = (x_batch ** 2).sum(dim=1, keepdim=True)
+
+        # Calculate pairwise squared Euclidean distances:
+        # ||x - mu||^2 = ||x||^2 + ||mu||^2 - 2 * x @ mu.T
+        distances = (
+            x_norm
+            + samples_norm
+            - 2.0 * (x_batch @ samples.T)
+        )
+
+        # Correct small negative values caused by floating-point errors.
+        distances = distances.clamp_min(0.0)
+
+        # Calculate the Gaussian log-kernel values.
+        log_kernels = -distances / (2.0 * float(sigma) ** 2)
+
+        # Compute the log of the mean Gaussian kernel value.
+        # logsumexp provides numerical stability for distant samples.
+        log_density = (
+            torch.logsumexp(log_kernels, dim=1)
+            - math.log(n)
+            - log_constant
+        )
+
+        # Store the current batch results.
+        results.append(log_density)
+
+    # Handle an empty evaluation dataset.
+    if not results:
+        return torch.empty(
+            (0,),
+            dtype=torch.float64,
+            device=x.device
+        )
+
+    # Combine all batch results into a single tensor.
+    return torch.cat(results, dim=0)
+
