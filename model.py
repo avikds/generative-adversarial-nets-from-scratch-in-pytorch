@@ -294,3 +294,30 @@ class Discriminator(nn.Module):
 
         return torch.sigmoid(self.logits(x))
 
+# Step 4 - value_function
+def value_function(real_logits, fake_logits):
+    """Compute the minibatch estimate of the GAN value function.
+
+    The value function is the sum of:
+        1. Mean log-probability that real samples are classified as real.
+        2. Mean log-probability that generated samples are classified as fake.
+
+    Args:
+        real_logits (torch.Tensor): Discriminator logits for real samples,
+                                    with shape (B_real,).
+        fake_logits (torch.Tensor): Discriminator logits for generated
+                                    samples, with shape (B_fake,).
+
+    Returns:
+        torch.Tensor: Scalar estimate of V(D, G).
+    """
+
+    # Log D(x) = log(sigmoid(real_logits)).
+    real_term = F.logsigmoid(real_logits).mean()
+
+    # Log(1 - D(G(z))) = log(sigmoid(-fake_logits)).
+    fake_term = F.logsigmoid(-fake_logits).mean()
+
+    # Combine both minibatch expectations.
+    return real_term + fake_term
+
