@@ -1012,3 +1012,46 @@ def nearest_training_image(samples, train, batch_size=500):
 
     return dist, idx
 
+# Step 14 - interpolate_z
+def interpolate_z(G, z0, z1, n=10):
+    """Generate images by linearly interpolating between two noise vectors.
+
+    Creates n evenly spaced latent vectors between z0 and z1,
+    including both endpoints, and passes them through the Generator.
+
+    The interpolation is defined as:
+
+        z(t) = (1 - t) * z0 + t * z1
+
+    Args:
+        G: Trained Generator network.
+        z0 (torch.Tensor): Starting noise vector of shape (noise_dim,).
+        z1 (torch.Tensor): Ending noise vector of shape (noise_dim,).
+        n (int): Number of interpolation points.
+
+    Returns:
+        torch.Tensor: Generated images of shape (n, x_dim).
+    """
+
+    if n <= 0:
+        raise ValueError("n must be a positive integer.")
+
+    if z0.shape != z1.shape or z0.ndim != 1:
+        raise ValueError("z0 and z1 must be one-dimensional vectors of equal shape.")
+
+    # Generate n evenly spaced interpolation coefficients in [0, 1].
+    t = torch.linspace(
+        0.0,
+        1.0,
+        n,
+        device=z0.device,
+        dtype=z0.dtype
+    ).unsqueeze(1)
+
+    # Construct the interpolated latent vectors.
+    z = (1.0 - t) * z0.unsqueeze(0) + t * z1.unsqueeze(0)
+
+    # Decode the interpolated vectors without tracking gradients.
+    with torch.no_grad():
+        return G(z)
+

@@ -23,6 +23,7 @@ python scaffold.py
 - [x] **11.** parzen_log_likelihood
 - [x] **12.** choose_sigma
 - [x] **13.** nearest_training_image
+- [x] **14.** interpolate_z
 
 ---
 
