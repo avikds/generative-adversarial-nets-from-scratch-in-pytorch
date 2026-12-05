@@ -175,3 +175,122 @@ class Generator(nn.Module):
         # Output layer with sigmoid activation.
         return torch.sigmoid(self.y(x))
 
+# Step 3 - Discriminator
+class Discriminator(nn.Module):
+    """Discriminator network using Maxout units and dropout.
+
+    Architecture:
+        Input -> Dropout -> Maxout -> Dropout
+              -> Maxout -> Dropout -> Linear(1)
+
+    The network outputs the probability that an input image
+    comes from the real data distribution.
+
+    Args:
+        x_dim (int): Number of input image features.
+        num_units (int): Number of units in each Maxout layer.
+        num_pieces (int): Number of affine pieces per Maxout unit.
+        include_in (float): Probability of retaining input pixels.
+        include_hidden (float): Probability of retaining hidden units.
+        irange (float): Uniform weight initialization range.
+    """
+
+    def __init__(
+        self,
+        x_dim=784,
+        num_units=240,
+        num_pieces=5,
+        include_in=0.8,
+        include_hidden=0.5,
+        irange=0.005
+    ):
+        super().__init__()
+
+        # Store the dropout keep probabilities.
+        self.include_in = include_in
+        self.include_hidden = include_hidden
+
+        # First Maxout layer: image features -> hidden units.
+        self.h0 = Maxout(
+            x_dim,
+            num_units,
+            num_pieces,
+            irange
+        )
+
+        # Second Maxout layer: hidden units -> hidden units.
+        self.h1 = Maxout(
+            num_units,
+            num_units,
+            num_pieces,
+            irange
+        )
+
+        # Final linear layer produces a single logit.
+        self.y = nn.Linear(num_units, 1)
+
+        # Initialize the output layer weights uniformly
+        # and its bias to zero.
+        nn.init.uniform_(self.y.weight, -irange, irange)
+        nn.init.zeros_(self.y.bias)
+
+    def logits(self, x):
+        """Compute the discriminator's pre-sigmoid output.
+
+        Dropout is applied to:
+            1. Input pixels using include_in.
+            2. First Maxout outputs using include_hidden.
+            3. Second Maxout outputs using include_hidden.
+
+        Dropout is automatically disabled during evaluation.
+
+        Args:
+            x (torch.Tensor): Input tensor of shape (B, x_dim).
+
+        Returns:
+            torch.Tensor: Logits of shape (B,).
+        """
+
+        # Apply input dropout before the first Maxout layer.
+        x = F.dropout(
+            x,
+            p=1.0 - self.include_in,
+            training=self.training
+        )
+
+        # First Maxout layer.
+        x = self.h0(x)
+
+        # Apply hidden dropout before the second Maxout layer.
+        x = F.dropout(
+            x,
+            p=1.0 - self.include_hidden,
+            training=self.training
+        )
+
+        # Second Maxout layer.
+        x = self.h1(x)
+
+        # Apply hidden dropout before the output layer.
+        x = F.dropout(
+            x,
+            p=1.0 - self.include_hidden,
+            training=self.training
+        )
+
+        # Return the pre-sigmoid logits with shape (B,).
+        return self.y(x).squeeze(-1)
+
+    def forward(self, x):
+        """Return the probability that an image is real.
+
+        Args:
+            x (torch.Tensor): Input tensor of shape (B, x_dim).
+
+        Returns:
+            torch.Tensor: Real-data probabilities of shape (B,),
+                          with values between 0 and 1.
+        """
+
+        return torch.sigmoid(self.logits(x))
+

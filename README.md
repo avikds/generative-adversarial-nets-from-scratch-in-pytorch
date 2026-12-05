@@ -12,6 +12,7 @@ python scaffold.py
 
 - [x] **1.** Maxout
 - [x] **2.** Generator
+- [x] **3.** Discriminator
 
 ---
 
